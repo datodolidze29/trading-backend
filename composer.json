@@ -7,6 +7,9 @@
         "php": ">=8.4",
         "ext-ctype": "*",
         "ext-iconv": "*",
+        "doctrine/doctrine-bundle": "^3.4",
+        "doctrine/doctrine-migrations-bundle": "^4.0",
+        "doctrine/orm": "^3.8",
         "symfony/console": "8.2.*",
         "symfony/dotenv": "8.2.*",
         "symfony/flex": "^2",
@@ -64,7 +67,8 @@
     "extra": {
         "symfony": {
             "allow-contrib": false,
-            "require": "8.2.*"
+            "require": "8.2.*",
+            "docker": false
         }
     },
     "require-dev": {
