@@ -2,6 +2,7 @@
 namespace App\Command;
 
 use App\Repository\AlertRepository;
+use App\Service\PriceStore; // NEW
 use App\Service\TelegramNotifier;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -17,13 +18,15 @@ class AlertWorkerCommand extends Command
         private EntityManagerInterface $em,
         private AlertRepository $alerts,
         private TelegramNotifier $notifier,
+        private PriceStore $prices,
     ) {
+        // NEW
         parent::__construct();
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $client = null; // NEW: null = "not connected, connect at the top of the loop"
+        $client = null;
         $prev = [];
         $active = [];
         $lastLoad = 0;
@@ -31,8 +34,6 @@ class AlertWorkerCommand extends Command
 
         while (true) {
             try {
-                // NEW: any error inside here is caught below, so the loop never dies
-                // NEW: connect here (not before the loop), so a failed connect is caught too
                 if ($client === null) {
                     $client = $this->connect();
                     $output->writeln("Connected");
@@ -59,6 +60,7 @@ class AlertWorkerCommand extends Command
                 $new = (float) $trade["px"];
                 $old = $prev[$coin] ?? null;
                 $prev[$coin] = $new;
+                $this->prices->save($coin, $new); // NEW: share the live price via Redis
                 if ($old === null) {
                     continue;
                 }
@@ -82,16 +84,14 @@ class AlertWorkerCommand extends Command
                     }
                 }
             } catch (\Throwable $e) {
-                // NEW: connection lost, or connect failed
                 $output->writeln("<error>Connection problem: {$e->getMessage()}. Retrying in 2s...</error>");
-                $client = null; // NEW: next loop iteration reconnects
-                $prev = []; // NEW: old prices are stale, so avoid false alerts
-                sleep(2); // NEW: don't hammer the server
+                $client = null;
+                $prev = [];
+                sleep(2);
             }
         }
     }
 
-    // NEW: opens the socket and subscribes; called at start and after every failure
     private function connect(): Client
     {
         $client = new Client("wss://api.hyperliquid.xyz/ws");
