@@ -9,6 +9,23 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity(repositoryClass: AlertRepository::class)]
 class Alert
 {
+    public const COINS = ["BTC", "ETH", "SOL"]; // NEW: the coins the worker subscribes to
+    public const DIRECTIONS = ["above", "below"];
+
+    public static function validate(string $coin, mixed $price, string $direction): ?string
+    {
+        if (!in_array(strtoupper($coin), self::COINS, true)) {
+            return "Coin must be one of: " . implode(", ", self::COINS);
+        }
+        if (!is_numeric($price) || $price <= 0) {
+            return "Price must be a positive number";
+        }
+        if (!in_array(strtolower($direction), self::DIRECTIONS, true)) {
+            return "Direction must be 'above' or 'below'";
+        }
+        return null;
+    }
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]

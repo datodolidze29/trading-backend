@@ -7,7 +7,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Routing\Attribute\Route; // every route below starts with /api/alerts
+use Symfony\Component\Routing\Attribute\Route;
 
 #[Route("/api/alerts")]
 class AlertController extends AbstractController
@@ -27,43 +27,42 @@ class AlertController extends AbstractController
     public function create(Request $request): JsonResponse
     {
         $body = json_decode($request->getContent(), true) ?? [];
-        $coin = strtoupper($body["coin"] ?? "");
+        $coin = (string) ($body["coin"] ?? "");
         $price = (string) ($body["price"] ?? "");
-        $direction = $body["direction"] ?? "";
+        $direction = (string) ($body["direction"] ?? "");
 
-        // Never trust input from the browser: same checks as your command
-        if ($coin === "" || !is_numeric($price) || !in_array($direction, ["above", "below"], true)) {
-            return $this->json(["error" => "Invalid alert"], 400); // 400 = bad request
+        // NEW: same rules as the command, written once in Alert::validate()
+        if ($error = Alert::validate($coin, $price, $direction)) {
+            return $this->json(["error" => $error], 400); // NEW: the real reason, not just "Invalid alert"
         }
 
         $alert = new Alert();
-        $alert->setCoin($coin);
+        $alert->setCoin(strtoupper($coin)); // NEW: normalize after validating
         $alert->setPrice($price);
-        $alert->setDirection($direction);
+        $alert->setDirection(strtolower($direction)); // NEW
         $alert->setTriggered(false);
         $alert->setCreatedAt(new \DateTimeImmutable());
         $this->em->persist($alert);
         $this->em->flush();
 
-        return $this->json($this->toArray($alert), 201); // 201 = created
+        return $this->json($this->toArray($alert), 201);
     }
 
-    // DELETE /api/alerts/5 -> Symfony finds Alert #5 for you from {id}
+    // DELETE /api/alerts/5
     #[Route("/{id}", methods: ["DELETE"])]
     public function delete(Alert $alert): JsonResponse
     {
         $this->em->remove($alert);
         $this->em->flush();
-        return new JsonResponse(null, 204); // 204 = done, nothing to return
+        return new JsonResponse(null, 204);
     }
 
-    // Turns an entity into plain JSON-friendly data
     private function toArray(Alert $a): array
     {
         return [
             "id" => $a->getId(),
             "coin" => $a->getCoin(),
-            "price" => (float) $a->getPrice(), // number for the frontend
+            "price" => (float) $a->getPrice(),
             "direction" => $a->getDirection(),
             "triggered" => $a->isTriggered(),
         ];

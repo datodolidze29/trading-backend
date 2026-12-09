@@ -12,13 +12,11 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AsCommand(name: "app:alert-add", description: "Saves a price alert")]
 class AlertAddCommand extends Command
 {
-    // EntityManager = Doctrine's door to the database
     public function __construct(private EntityManagerInterface $em)
     {
         parent::__construct();
     }
 
-    // Declare the 3 arguments: app:alert-add BTC 95000 above
     protected function configure(): void
     {
         $this->addArgument("coin", InputArgument::REQUIRED);
@@ -28,17 +26,27 @@ class AlertAddCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $coin = $input->getArgument("coin");
+        $price = $input->getArgument("price");
+        $direction = $input->getArgument("direction");
+
+        // NEW: one call, same rules as the API
+        if ($error = Alert::validate($coin, $price, $direction)) {
+            $output->writeln("<error>{$error}</error>");
+            return Command::INVALID;
+        }
+
         $alert = new Alert();
-        $alert->setCoin(strtoupper($input->getArgument("coin"))); // "btc" -> "BTC"
-        $alert->setPrice($input->getArgument("price")); // decimal = string, no casting
-        $alert->setDirection($input->getArgument("direction"));
+        $alert->setCoin(strtoupper($coin));
+        $alert->setPrice($price);
+        $alert->setDirection(strtolower($direction));
         $alert->setTriggered(false);
         $alert->setCreatedAt(new \DateTimeImmutable());
 
-        $this->em->persist($alert); // "Doctrine, track this object"
-        $this->em->flush(); // actually runs the INSERT
+        $this->em->persist($alert);
+        $this->em->flush();
 
-        $output->writeln("Saved alert #{$alert->getId()}");
+        $output->writeln("<info>Saved alert #{$alert->getId()}</info>");
         return Command::SUCCESS;
     }
 }
