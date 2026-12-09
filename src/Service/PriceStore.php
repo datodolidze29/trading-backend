@@ -4,28 +4,45 @@ namespace App\Service;
 use Predis\Client;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-// One place that knows how prices are stored in Redis
 class PriceStore
 {
     private Client $redis;
 
-    public function __construct(#[Autowire("%env(REDIS_URL)%")] string $redisUrl)
+    public function __construct(#[Autowire("%env(REDIS_URL)%")] private string $redisUrl)
     {
         $this->redis = new Client($redisUrl);
     }
 
-    // Called by the worker on every trade
     public function save(string $coin, float $price): void
     {
         $data = json_encode(["coin" => $coin, "price" => $price, "time" => time()]);
-        $this->redis->set("price:{$coin}", $data); // latest price, anyone can GET it
-        $this->redis->publish("prices", $data); // broadcast to anyone listening right now
+        $this->redis->set("price:{$coin}", $data);
+        $this->redis->publish("prices", $data);
     }
 
-    // Called by the API; null if the worker never saved this coin
     public function get(string $coin): ?array
     {
         $data = $this->redis->get("price:{$coin}");
         return $data ? json_decode($data, true) : null;
+    }
+
+    // NEW: calls $onPrice for every published price, until $onPrice returns false
+    public function listen(callable $onPrice): void
+    {
+        // A subscribed connection can't run other commands, so it gets its own client.
+        // read_write_timeout=0 means "wait forever for the next message".
+        $client = new Client($this->redisUrl . "?read_write_timeout=0");
+        $loop = $client->pubSubLoop();
+        $loop->subscribe("prices");
+
+        foreach ($loop as $message) {
+            if ($message->kind !== "message") {
+                continue;
+            } // skip the "subscribed" confirmation
+            if ($onPrice($message->payload) === false) {
+                $loop->stop(); // the browser left, so stop listening
+                break;
+            }
+        }
     }
 }
